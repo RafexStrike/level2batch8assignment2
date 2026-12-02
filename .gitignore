@@ -1,2 +1,5 @@
 .env
 node_modules
+dist/
+dump-codebase.cjs
+codebase_dump.md
