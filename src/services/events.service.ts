@@ -1,8 +1,10 @@
 import { AppError } from "../errors/app-error.js";
 import {
   createEvent as insertEvent,
+  getEventById as fetchEventById,
   listEvents as fetchEvents,
   type EventRecord,
+  type EventWithOrganizer,
 } from "../repositories/events.repository.js";
 
 interface NewEventInput {
@@ -81,4 +83,22 @@ export async function listEvents(searchValue: unknown): Promise<EventRecord[]> {
   }
 
   return fetchEvents(searchValue);
+}
+
+export async function getEvent(idValue: unknown): Promise<EventWithOrganizer> {
+  if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
+    throw new AppError("Event ID must be a positive integer", 400);
+  }
+
+  const id = Number(idValue);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new AppError("Event ID must be a positive integer", 400);
+  }
+
+  const event = await fetchEventById(id);
+  if (!event) {
+    throw new AppError("Event not found", 404);
+  }
+
+  return event;
 }
