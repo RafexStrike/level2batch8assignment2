@@ -18,6 +18,34 @@ export interface CreatedUser {
   updated_at: Date;
 }
 
+export interface LoginUser {
+  id: number | string;
+  name: string;
+  email: string;
+  password: string;
+  role: UserRole;
+}
+
+export async function findUserByEmail(email: string): Promise<LoginUser | undefined> {
+  const result = await pool.query<LoginUser>(
+    `SELECT id, name, email, password, role
+     FROM users
+     WHERE email = $1`,
+    [email],
+  );
+
+  const user = result.rows[0];
+  if (!user) {
+    return undefined;
+  }
+
+  const numericId = Number(user.id);
+  return {
+    ...user,
+    id: Number.isSafeInteger(numericId) ? numericId : user.id,
+  };
+}
+
 export async function createUser(user: NewUser): Promise<CreatedUser> {
   try {
     const result = await pool.query<CreatedUser>(
