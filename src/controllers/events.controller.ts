@@ -1,0 +1,25 @@
+import type { RequestHandler } from "express";
+import { AppError } from "../errors/app-error.js";
+import { createEvent as createEventService, listEvents as listEventsService } from "../services/events.service.js";
+
+export const createEvent: RequestHandler = async (request, response) => {
+  if (!request.user) {
+    throw new AppError("Authentication required", 401);
+  }
+
+  const event = await createEventService(request.body, request.user.id);
+  response.status(201).json({
+    success: true,
+    message: "Event created successfully",
+    data: event,
+  });
+};
+
+export const listEvents: RequestHandler = async (request, response) => {
+  const events = await listEventsService(request.query.search);
+  response.status(200).json({
+    success: true,
+    message: "Events retrieved successfully",
+    data: events,
+  });
+};
