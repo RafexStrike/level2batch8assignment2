@@ -36,6 +36,20 @@ CREATE TABLE IF NOT EXISTS bookings (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conrelid = 'bookings'::regclass
+          AND conname = 'bookings_total_price_nonnegative'
+    ) THEN
+        ALTER TABLE bookings
+            ADD CONSTRAINT bookings_total_price_nonnegative CHECK (total_price >= 0);
+    END IF;
+END;
+$$;
+
 CREATE OR REPLACE FUNCTION set_updated_at()
 RETURNS TRIGGER
 LANGUAGE plpgsql

@@ -21,6 +21,13 @@ interface NewEventInput {
 
 type EventUpdateInput = Partial<Pick<NewEventInput, "title" | "description" | "category" | "date" | "location" | "total_seats" | "price">>;
 
+const MAX_EVENT_SEATS = 2_147_483_647;
+const MAX_EVENT_PRICE = 99_999_999.99;
+
+function isValidPrice(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_EVENT_PRICE;
+}
+
 function parseEventId(idValue: unknown): number {
   if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
     throw new AppError("Event ID must be a positive integer", 400);
@@ -68,11 +75,11 @@ function parseNewEvent(body: unknown): NewEventInput {
     throw new AppError("date must be a valid date", 400);
   }
 
-  if (!Number.isInteger(input.total_seats) || (input.total_seats as number) <= 0) {
+  if (!Number.isSafeInteger(input.total_seats) || (input.total_seats as number) <= 0 || (input.total_seats as number) > MAX_EVENT_SEATS) {
     throw new AppError("total_seats must be a positive integer", 400);
   }
-  if (typeof input.price !== "number" || !Number.isFinite(input.price) || input.price < 0) {
-    throw new AppError("price must be a non-negative number", 400);
+  if (!isValidPrice(input.price)) {
+    throw new AppError("price must be a non-negative number no greater than 99999999.99", 400);
   }
 
   return {
@@ -135,7 +142,7 @@ function parseEventUpdate(body: unknown): EventUpdateInput {
 
   if (Object.hasOwn(input, "total_seats")) {
     const value = input.total_seats;
-    if (!Number.isSafeInteger(value) || (value as number) <= 0 || (value as number) > 2_147_483_647) {
+    if (!Number.isSafeInteger(value) || (value as number) <= 0 || (value as number) > MAX_EVENT_SEATS) {
       throw new AppError("total_seats must be a positive integer", 400);
     }
     update.total_seats = value as number;
@@ -143,8 +150,8 @@ function parseEventUpdate(body: unknown): EventUpdateInput {
 
   if (Object.hasOwn(input, "price")) {
     const value = input.price;
-    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-      throw new AppError("price must be a non-negative number", 400);
+    if (!isValidPrice(value)) {
+      throw new AppError("price must be a non-negative number no greater than 99999999.99", 400);
     }
     update.price = value;
   }

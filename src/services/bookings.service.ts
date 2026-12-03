@@ -9,9 +9,11 @@ import {
 } from "../repositories/bookings.repository.js";
 
 interface BookingInput {
-  event_id: number;
+  event_id: number | string;
   tickets_booked: number;
 }
+
+const MAX_POSTGRES_BIGINT = "9223372036854775807";
 
 function parseBookingInput(body: unknown): BookingInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
@@ -24,7 +26,14 @@ function parseBookingInput(body: unknown): BookingInput {
     throw new AppError("Request body contains unsupported fields", 400);
   }
 
-  if (!Object.hasOwn(input, "event_id") || !Number.isSafeInteger(input.event_id) || (input.event_id as number) <= 0) {
+  const eventId = input.event_id;
+  const validNumericId = typeof eventId === "number" && Number.isSafeInteger(eventId) && eventId > 0;
+  const validStringId =
+    typeof eventId === "string" &&
+    /^[1-9]\d*$/.test(eventId) &&
+    (eventId.length < MAX_POSTGRES_BIGINT.length ||
+      (eventId.length === MAX_POSTGRES_BIGINT.length && eventId <= MAX_POSTGRES_BIGINT));
+  if (!Object.hasOwn(input, "event_id") || (!validNumericId && !validStringId)) {
     throw new AppError("event_id must be a positive integer", 400);
   }
   if (
@@ -37,7 +46,7 @@ function parseBookingInput(body: unknown): BookingInput {
   }
 
   return {
-    event_id: input.event_id as number,
+    event_id: eventId as number | string,
     tickets_booked: input.tickets_booked as number,
   };
 }

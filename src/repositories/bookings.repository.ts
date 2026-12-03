@@ -82,7 +82,7 @@ export async function getUserBookings(attendeeId: number | string): Promise<User
 }
 
 export async function createBooking(
-  eventId: number,
+  eventId: number | string,
   attendeeId: number | string,
   ticketsBooked: number,
 ): Promise<CreateBookingResult> {
