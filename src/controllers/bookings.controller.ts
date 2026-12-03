@@ -1,6 +1,9 @@
 import type { RequestHandler } from "express";
 import { AppError } from "../errors/app-error.js";
-import { createBooking as createBookingService } from "../services/bookings.service.js";
+import {
+  createBooking as createBookingService,
+  getUserBookings as getUserBookingsService,
+} from "../services/bookings.service.js";
 
 export const createBooking: RequestHandler = async (request, response) => {
   if (!request.user) {
@@ -12,5 +15,18 @@ export const createBooking: RequestHandler = async (request, response) => {
     success: true,
     message: "Tickets booked successfully",
     data: booking,
+  });
+};
+
+export const getUserBookings: RequestHandler = async (request, response) => {
+  if (!request.user) {
+    throw new AppError("Authentication required", 401);
+  }
+
+  const bookings = await getUserBookingsService(request.user.id);
+  response.status(200).json({
+    success: true,
+    message: "Bookings retrieved successfully",
+    data: bookings,
   });
 };

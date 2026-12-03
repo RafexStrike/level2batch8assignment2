@@ -1,7 +1,9 @@
 import { AppError } from "../errors/app-error.js";
 import {
   createBooking as insertBooking,
+  getUserBookings as selectUserBookings,
   type BookingRecord,
+  type UserBookingRecord,
 } from "../repositories/bookings.repository.js";
 
 interface BookingInput {
@@ -57,4 +59,8 @@ export async function createBooking(
     case "insufficient_seats":
       throw new AppError("Insufficient available seats", 400);
   }
+}
+
+export async function getUserBookings(attendeeId: number | string): Promise<UserBookingRecord[]> {
+  return selectUserBookings(attendeeId);
 }

@@ -11,9 +11,60 @@ export interface BookingRecord {
   updated_at: Date;
 }
 
+export interface UserBookingRecord {
+  id: number | string;
+  event: {
+    id: number | string;
+    title: string;
+    date: Date;
+    location: string;
+  };
+  tickets_booked: number;
+  total_price: string;
+  status: "confirmed" | "cancelled";
+  created_at: Date;
+}
+
 export type CreateBookingResult =
   | { status: "created"; booking: BookingRecord }
   | { status: "not_found" | "organizer_booking" | "event_passed" | "insufficient_seats" };
+
+export async function getUserBookings(attendeeId: number | string): Promise<UserBookingRecord[]> {
+  const result = await pool.query<{
+    id: number | string;
+    event_id: number | string;
+    event_title: string;
+    event_date: Date;
+    event_location: string;
+    tickets_booked: number;
+    total_price: string;
+    status: "confirmed" | "cancelled";
+    created_at: Date;
+  }>(
+    `SELECT b.id, e.id AS event_id, e.title AS event_title, e.date AS event_date,
+            e.location AS event_location, b.tickets_booked, b.total_price,
+            b.status, b.created_at
+     FROM bookings AS b
+     JOIN events AS e ON e.id = b.event_id
+     WHERE b.attendee_id = $1
+     ORDER BY b.created_at DESC`,
+    [attendeeId],
+  );
+
+  return result.rows.map((booking) => ({
+    id: booking.id,
+    event: {
+      id: booking.event_id,
+      title: booking.event_title,
+      date: booking.event_date,
+      location: booking.event_location,
+    },
+    tickets_booked: booking.tickets_booked,
+    total_price: booking.total_price,
+    status: booking.status,
+    created_at: booking.created_at,
+  }));
+}
 
 export async function createBooking(
   eventId: number,
