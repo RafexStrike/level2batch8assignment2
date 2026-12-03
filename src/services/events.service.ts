@@ -3,6 +3,7 @@ import {
   createEvent as insertEvent,
   getEventById as fetchEventById,
   listEvents as fetchEvents,
+  updateEvent as persistEventUpdate,
   type EventRecord,
   type EventWithOrganizer,
 } from "../repositories/events.repository.js";
@@ -15,6 +16,21 @@ interface NewEventInput {
   location: string;
   total_seats: number;
   price: number;
+}
+
+type EventUpdateInput = Partial<Pick<NewEventInput, "title" | "description" | "category" | "date" | "location" | "total_seats" | "price">>;
+
+function parseEventId(idValue: unknown): number {
+  if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
+    throw new AppError("Event ID must be a positive integer", 400);
+  }
+
+  const id = Number(idValue);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new AppError("Event ID must be a positive integer", 400);
+  }
+
+  return id;
 }
 
 function parseNewEvent(body: unknown): NewEventInput {
@@ -69,6 +85,72 @@ function parseNewEvent(body: unknown): NewEventInput {
   };
 }
 
+function parseEventUpdate(body: unknown): EventUpdateInput {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    throw new AppError("Request body must be an object", 400);
+  }
+
+  const input = body as Record<string, unknown>;
+  const allowedFields = new Set([
+    "title",
+    "description",
+    "category",
+    "date",
+    "location",
+    "total_seats",
+    "price",
+  ]);
+  const fields = Object.keys(input);
+  if (fields.some((field) => !allowedFields.has(field))) {
+    throw new AppError("Request body contains unsupported fields", 400);
+  }
+  if (fields.length === 0) {
+    throw new AppError("Request body must contain at least one update field", 400);
+  }
+
+  const update: EventUpdateInput = {};
+  const textFields = ["title", "description", "category", "location"] as const;
+  for (const field of textFields) {
+    if (Object.hasOwn(input, field)) {
+      const value = input[field];
+      if (typeof value !== "string" || value.trim() === "") {
+        throw new AppError(`${field} must be a non-empty string`, 400);
+      }
+      update[field] = value.trim();
+    }
+  }
+
+  if (Object.hasOwn(input, "date")) {
+    const value = input.date;
+    if (typeof value !== "string" || value.trim() === "") {
+      throw new AppError("date must be a valid date", 400);
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new AppError("date must be a valid date", 400);
+    }
+    update.date = date;
+  }
+
+  if (Object.hasOwn(input, "total_seats")) {
+    const value = input.total_seats;
+    if (!Number.isSafeInteger(value) || (value as number) <= 0 || (value as number) > 2_147_483_647) {
+      throw new AppError("total_seats must be a positive integer", 400);
+    }
+    update.total_seats = value as number;
+  }
+
+  if (Object.hasOwn(input, "price")) {
+    const value = input.price;
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+      throw new AppError("price must be a non-negative number", 400);
+    }
+    update.price = value;
+  }
+
+  return update;
+}
+
 export async function createEvent(body: unknown, organizerId: number | string): Promise<EventRecord> {
   const input = parseNewEvent(body);
   return insertEvent({ ...input, organizer_id: organizerId });
@@ -86,19 +168,37 @@ export async function listEvents(searchValue: unknown): Promise<EventRecord[]> {
 }
 
 export async function getEvent(idValue: unknown): Promise<EventWithOrganizer> {
-  if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
-    throw new AppError("Event ID must be a positive integer", 400);
-  }
-
-  const id = Number(idValue);
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new AppError("Event ID must be a positive integer", 400);
-  }
-
+  const id = parseEventId(idValue);
   const event = await fetchEventById(id);
   if (!event) {
     throw new AppError("Event not found", 404);
   }
 
   return event;
+}
+
+export async function updateEvent(
+  idValue: unknown,
+  body: unknown,
+  organizerId: number | string,
+): Promise<EventRecord> {
+  const id = parseEventId(idValue);
+  const updates = parseEventUpdate(body);
+  const result = await persistEventUpdate(id, organizerId, updates);
+
+  if (result.status === "not_found") {
+    throw new AppError("Event not found", 404);
+  }
+  if (result.status === "forbidden") {
+    throw new AppError("You do not own this event", 403);
+  }
+  if (result.status === "insufficient_seats") {
+    throw new AppError("total_seats cannot be less than confirmed tickets sold", 400);
+  }
+
+  if (result.status === "updated") {
+    return result.event;
+  }
+
+  throw new Error("Unexpected event update result");
 }

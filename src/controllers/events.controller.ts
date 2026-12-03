@@ -4,6 +4,7 @@ import {
   createEvent as createEventService,
   getEvent as getEventService,
   listEvents as listEventsService,
+  updateEvent as updateEventService,
 } from "../services/events.service.js";
 
 export const createEvent: RequestHandler = async (request, response) => {
@@ -33,6 +34,19 @@ export const getEvent: RequestHandler = async (request, response) => {
   response.status(200).json({
     success: true,
     message: "Event retrieved successfully",
+    data: event,
+  });
+};
+
+export const updateEvent: RequestHandler = async (request, response) => {
+  if (!request.user) {
+    throw new AppError("Authentication required", 401);
+  }
+
+  const event = await updateEventService(request.params.id, request.body, request.user.id);
+  response.status(200).json({
+    success: true,
+    message: "Event updated successfully",
     data: event,
   });
 };
