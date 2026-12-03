@@ -9,6 +9,12 @@ export const errorMiddleware: ErrorRequestHandler = (error, _request, response, 
     return;
   }
 
+  if (typeof error === "object" && error !== null && "type" in error && error.type === "entity.parse.failed") {
+    const body: ErrorResponse = { success: false, message: "Invalid JSON request body" };
+    response.status(400).json(body);
+    return;
+  }
+
   const body: ErrorResponse = { success: false, message: "Internal server error" };
   response.status(500).json(body);
 };
