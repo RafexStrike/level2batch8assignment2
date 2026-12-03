@@ -1,8 +1,10 @@
 import { AppError } from "../errors/app-error.js";
 import {
+  cancelBooking as cancelBookingTransaction,
   createBooking as insertBooking,
   getUserBookings as selectUserBookings,
   type BookingRecord,
+  type CancelledBookingRecord,
   type UserBookingRecord,
 } from "../repositories/bookings.repository.js";
 
@@ -63,4 +65,40 @@ export async function createBooking(
 
 export async function getUserBookings(attendeeId: number | string): Promise<UserBookingRecord[]> {
   return selectUserBookings(attendeeId);
+}
+
+function parseBookingId(idValue: unknown): number {
+  if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
+    throw new AppError("Booking ID must be a positive integer", 400);
+  }
+
+  const id = Number(idValue);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    throw new AppError("Booking ID must be a positive integer", 400);
+  }
+
+  return id;
+}
+
+export async function cancelBooking(
+  idValue: unknown,
+  attendeeId: number | string,
+): Promise<CancelledBookingRecord> {
+  const bookingId = parseBookingId(idValue);
+  const result = await cancelBookingTransaction(bookingId, attendeeId);
+
+  switch (result.status) {
+    case "cancelled":
+      return result.booking;
+    case "booking_not_found":
+      throw new AppError("Booking not found", 404);
+    case "event_not_found":
+      throw new AppError("Associated event not found", 404);
+    case "forbidden":
+      throw new AppError("You can only cancel your own bookings", 403);
+    case "already_cancelled":
+      throw new AppError("Booking is already cancelled", 409);
+    case "event_passed":
+      throw new AppError("Event date has already passed", 400);
+  }
 }

@@ -11,6 +11,17 @@ export interface BookingRecord {
   updated_at: Date;
 }
 
+export interface CancelledBookingRecord {
+  id: number | string;
+  event_id: number | string;
+  attendee_id: number | string;
+  tickets_booked: number;
+  total_price: string;
+  status: "cancelled";
+  created_at: Date;
+  updated_at: Date;
+}
+
 export interface UserBookingRecord {
   id: number | string;
   event: {
@@ -28,6 +39,10 @@ export interface UserBookingRecord {
 export type CreateBookingResult =
   | { status: "created"; booking: BookingRecord }
   | { status: "not_found" | "organizer_booking" | "event_passed" | "insufficient_seats" };
+
+export type CancelBookingResult =
+  | { status: "cancelled"; booking: CancelledBookingRecord }
+  | { status: "booking_not_found" | "event_not_found" | "forbidden" | "already_cancelled" | "event_passed" };
 
 export async function getUserBookings(attendeeId: number | string): Promise<UserBookingRecord[]> {
   const result = await pool.query<{
@@ -121,6 +136,87 @@ export async function createBooking(
 
     await client.query("COMMIT");
     return { status: "created", booking: bookingResult.rows[0]! };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function cancelBooking(
+  bookingId: number,
+  attendeeId: number | string,
+): Promise<CancelBookingResult> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const initialBooking = await client.query<{ event_id: number | string }>(
+      "SELECT event_id FROM bookings WHERE id = $1",
+      [bookingId],
+    );
+    if (initialBooking.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "booking_not_found" };
+    }
+
+    const eventId = initialBooking.rows[0]!.event_id;
+    const eventResult = await client.query<{ has_passed: boolean }>(
+      "SELECT date <= clock_timestamp() AS has_passed FROM events WHERE id = $1 FOR UPDATE",
+      [eventId],
+    );
+    if (eventResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "event_not_found" };
+    }
+
+    const bookingResult = await client.query<CancelledBookingRecord>(
+      `SELECT id, event_id, attendee_id, tickets_booked, total_price,
+              status, created_at, updated_at
+       FROM bookings
+       WHERE id = $1
+       FOR UPDATE`,
+      [bookingId],
+    );
+    if (bookingResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "booking_not_found" };
+    }
+
+    const booking = bookingResult.rows[0]!;
+    if (String(booking.event_id) !== String(eventId)) {
+      await client.query("ROLLBACK");
+      return { status: "event_not_found" };
+    }
+    if (String(booking.attendee_id) !== String(attendeeId)) {
+      await client.query("ROLLBACK");
+      return { status: "forbidden" };
+    }
+    if (booking.status === "cancelled") {
+      await client.query("ROLLBACK");
+      return { status: "already_cancelled" };
+    }
+    if (eventResult.rows[0]!.has_passed) {
+      await client.query("ROLLBACK");
+      return { status: "event_passed" };
+    }
+
+    const cancelledBooking = await client.query<CancelledBookingRecord>(
+      `UPDATE bookings
+       SET status = 'cancelled'
+       WHERE id = $1
+       RETURNING id, event_id, attendee_id, tickets_booked, total_price,
+                 status, created_at, updated_at`,
+      [bookingId],
+    );
+    await client.query(
+      "UPDATE events SET available_seats = available_seats + $2 WHERE id = $1",
+      [eventId, booking.tickets_booked],
+    );
+
+    await client.query("COMMIT");
+    return { status: "cancelled", booking: cancelledBooking.rows[0]! };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
