@@ -1,6 +1,7 @@
 import { AppError } from "../errors/app-error.js";
 import {
   createEvent as insertEvent,
+  deleteEvent as removeEvent,
   getEventById as fetchEventById,
   listEvents as fetchEvents,
   updateEvent as persistEventUpdate,
@@ -201,4 +202,22 @@ export async function updateEvent(
   }
 
   throw new Error("Unexpected event update result");
+}
+
+export async function deleteEvent(
+  idValue: unknown,
+  organizerId: number | string,
+): Promise<void> {
+  const id = parseEventId(idValue);
+  const result = await removeEvent(id, organizerId);
+
+  if (result.status === "not_found") {
+    throw new AppError("Event not found", 404);
+  }
+  if (result.status === "forbidden") {
+    throw new AppError("You do not own this event", 403);
+  }
+  if (result.status === "has_confirmed_bookings") {
+    throw new AppError("Event has confirmed bookings", 400);
+  }
 }

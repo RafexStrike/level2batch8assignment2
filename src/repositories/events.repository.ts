@@ -40,6 +40,10 @@ export type UpdateEventResult =
   | { status: "updated"; event: EventRecord }
   | { status: "not_found" | "forbidden" | "insufficient_seats" };
 
+export type DeleteEventResult =
+  | { status: "deleted" }
+  | { status: "not_found" | "forbidden" | "has_confirmed_bookings" };
+
 export async function createEvent(event: NewEvent): Promise<EventRecord> {
   const result = await pool.query<EventRecord>(
     `INSERT INTO events (
@@ -173,6 +177,47 @@ export async function updateEvent(
     );
     await client.query("COMMIT");
     return { status: "updated", event: result.rows[0]! };
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteEvent(
+  id: number,
+  organizerId: number | string,
+): Promise<DeleteEventResult> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const existing = await client.query<{ organizer_id: number | string }>(
+      "SELECT organizer_id FROM events WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    if (existing.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return { status: "not_found" };
+    }
+    if (String(existing.rows[0]!.organizer_id) !== String(organizerId)) {
+      await client.query("ROLLBACK");
+      return { status: "forbidden" };
+    }
+
+    const confirmedBookings = await client.query(
+      "SELECT 1 FROM bookings WHERE event_id = $1 AND status = 'confirmed' LIMIT 1",
+      [id],
+    );
+    if (confirmedBookings.rows.length > 0) {
+      await client.query("ROLLBACK");
+      return { status: "has_confirmed_bookings" };
+    }
+
+    await client.query("DELETE FROM events WHERE id = $1", [id]);
+    await client.query("COMMIT");
+    return { status: "deleted" };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
