@@ -1,4 +1,5 @@
 import { AppError } from "../errors/app-error.js";
+import { parsePositiveBigintId } from "../utils/ids.js";
 import {
   cancelBooking as cancelBookingTransaction,
   createBooking as insertBooking,
@@ -13,8 +14,6 @@ interface BookingInput {
   tickets_booked: number;
 }
 
-const MAX_POSTGRES_BIGINT = "9223372036854775807";
-
 function parseBookingInput(body: unknown): BookingInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     throw new AppError("Validation Error", 400, [{ field: "body", message: "Must be an object" }]);
@@ -26,16 +25,10 @@ function parseBookingInput(body: unknown): BookingInput {
     throw new AppError("Validation Error", 400, [{ field: "body", message: "Contains unsupported fields" }]);
   }
 
-  const eventId = input.event_id;
-  const validNumericId = typeof eventId === "number" && Number.isSafeInteger(eventId) && eventId > 0;
-  const validStringId =
-    typeof eventId === "string" &&
-    /^[1-9]\d*$/.test(eventId) &&
-    (eventId.length < MAX_POSTGRES_BIGINT.length ||
-      (eventId.length === MAX_POSTGRES_BIGINT.length && eventId <= MAX_POSTGRES_BIGINT));
+  const eventId = parsePositiveBigintId(input.event_id);
   const errors: Array<{ field: string; message: string }> = [];
 
-  if (!Object.hasOwn(input, "event_id") || (!validNumericId && !validStringId)) {
+  if (!Object.hasOwn(input, "event_id") || eventId === undefined) {
     errors.push({ field: "event_id", message: "Must be a positive integer" });
   }
   if (
@@ -49,9 +42,12 @@ function parseBookingInput(body: unknown): BookingInput {
   if (errors.length > 0) {
     throw new AppError("Validation Error", 400, errors);
   }
+  if (eventId === undefined) {
+    throw new Error("Validated event ID is missing");
+  }
 
   return {
-    event_id: eventId as number | string,
+    event_id: eventId,
     tickets_booked: input.tickets_booked as number,
   };
 }
@@ -81,13 +77,9 @@ export async function getUserBookings(attendeeId: number | string): Promise<User
   return selectUserBookings(attendeeId);
 }
 
-function parseBookingId(idValue: unknown): number {
-  if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
-    throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
-  }
-
-  const id = Number(idValue);
-  if (!Number.isSafeInteger(id) || id <= 0) {
+function parseBookingId(idValue: unknown): string {
+  const id = parsePositiveBigintId(idValue);
+  if (id === undefined) {
     throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
   }
 

@@ -1,4 +1,5 @@
 import { AppError } from "../errors/app-error.js";
+import { parsePositiveBigintId } from "../utils/ids.js";
 import {
   createEvent as insertEvent,
   deleteEvent as removeEvent,
@@ -28,13 +29,9 @@ function isValidPrice(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_EVENT_PRICE;
 }
 
-function parseEventId(idValue: unknown): number {
-  if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
-    throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
-  }
-
-  const id = Number(idValue);
-  if (!Number.isSafeInteger(id) || id <= 0) {
+function parseEventId(idValue: unknown): string {
+  const id = parsePositiveBigintId(idValue);
+  if (id === undefined) {
     throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
   }
 

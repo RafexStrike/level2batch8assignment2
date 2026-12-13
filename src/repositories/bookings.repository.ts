@@ -1,4 +1,5 @@
 import { pool } from "../config/database.js";
+import { serializeId } from "../utils/ids.js";
 
 export interface BookingRecord {
   id: number | string;
@@ -44,6 +45,19 @@ export type CancelBookingResult =
   | { status: "cancelled"; booking: CancelledBookingRecord }
   | { status: "booking_not_found" | "event_not_found" | "forbidden" | "already_cancelled" | "event_passed" };
 
+function serializeBookingIds<T extends {
+  id: number | string;
+  event_id: number | string;
+  attendee_id: number | string;
+}>(booking: T): T {
+  return {
+    ...booking,
+    id: serializeId(booking.id),
+    event_id: serializeId(booking.event_id),
+    attendee_id: serializeId(booking.attendee_id),
+  };
+}
+
 export async function getUserBookings(attendeeId: number | string): Promise<UserBookingRecord[]> {
   const result = await pool.query<{
     id: number | string;
@@ -67,9 +81,9 @@ export async function getUserBookings(attendeeId: number | string): Promise<User
   );
 
   return result.rows.map((booking) => ({
-    id: booking.id,
+    id: serializeId(booking.id),
     event: {
-      id: booking.event_id,
+      id: serializeId(booking.event_id),
       title: booking.event_title,
       date: booking.event_date,
       location: booking.event_location,
@@ -135,7 +149,7 @@ export async function createBooking(
     );
 
     await client.query("COMMIT");
-    return { status: "created", booking: bookingResult.rows[0]! };
+    return { status: "created", booking: serializeBookingIds(bookingResult.rows[0]!) };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -145,7 +159,7 @@ export async function createBooking(
 }
 
 export async function cancelBooking(
-  bookingId: number,
+  bookingId: number | string,
   attendeeId: number | string,
 ): Promise<CancelBookingResult> {
   const client = await pool.connect();
@@ -216,7 +230,7 @@ export async function cancelBooking(
     );
 
     await client.query("COMMIT");
-    return { status: "cancelled", booking: cancelledBooking.rows[0]! };
+    return { status: "cancelled", booking: serializeBookingIds(cancelledBooking.rows[0]!) };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

@@ -1,4 +1,5 @@
 import { pool } from "../config/database.js";
+import { serializeId } from "../utils/ids.js";
 
 export interface EventRecord {
   id: number | string;
@@ -36,6 +37,14 @@ export interface NewEvent {
 
 type EventUpdate = Partial<Pick<NewEvent, "title" | "description" | "category" | "date" | "location" | "total_seats" | "price">>;
 
+function serializeEvent(event: EventRecord): EventRecord {
+  return {
+    ...event,
+    id: serializeId(event.id),
+    organizer_id: serializeId(event.organizer_id),
+  };
+}
+
 export type UpdateEventResult =
   | { status: "updated"; event: EventRecord }
   | { status: "not_found" | "forbidden" | "insufficient_seats" };
@@ -66,7 +75,7 @@ export async function createEvent(event: NewEvent): Promise<EventRecord> {
     ],
   );
 
-  return result.rows[0]!;
+  return serializeEvent(result.rows[0]!);
 }
 
 export async function listEvents(search?: string): Promise<EventRecord[]> {
@@ -78,7 +87,7 @@ export async function listEvents(search?: string): Promise<EventRecord[]> {
        FROM events
        ORDER BY created_at DESC`,
     );
-    return result.rows;
+    return result.rows.map(serializeEvent);
   }
 
   const result = await pool.query<EventRecord>(
@@ -90,26 +99,44 @@ export async function listEvents(search?: string): Promise<EventRecord[]> {
      ORDER BY created_at DESC`,
     [`%${search}%`],
   );
-  return result.rows;
+  return result.rows.map(serializeEvent);
 }
 
-export async function getEventById(id: number): Promise<EventWithOrganizer | undefined> {
-  const result = await pool.query<EventWithOrganizer>(
+export async function getEventById(id: number | string): Promise<EventWithOrganizer | undefined> {
+  const result = await pool.query<EventRecord & {
+    organizer_details_id: number | string;
+    organizer_name: string;
+    organizer_email: string;
+  }>(
     `SELECT e.id, e.title, e.description, e.category, e.date, e.location,
             e.total_seats, e.available_seats, e.price, e.organizer_id,
             e.created_at, e.updated_at,
-            json_build_object('id', u.id, 'name', u.name, 'email', u.email) AS organizer
+            u.id AS organizer_details_id, u.name AS organizer_name,
+            u.email AS organizer_email
      FROM events e
      JOIN users u ON u.id = e.organizer_id
      WHERE e.id = $1`,
     [id],
   );
 
-  return result.rows[0];
+  const event = result.rows[0];
+  if (!event) {
+    return undefined;
+  }
+
+  const { organizer_details_id, organizer_name, organizer_email, ...record } = event;
+  return {
+    ...serializeEvent(record),
+    organizer: {
+      id: serializeId(organizer_details_id),
+      name: organizer_name,
+      email: organizer_email,
+    },
+  };
 }
 
 export async function updateEvent(
-  id: number,
+  id: number | string,
   organizerId: number | string,
   updates: EventUpdate,
 ): Promise<UpdateEventResult> {
@@ -176,7 +203,7 @@ export async function updateEvent(
       values,
     );
     await client.query("COMMIT");
-    return { status: "updated", event: result.rows[0]! };
+    return { status: "updated", event: serializeEvent(result.rows[0]!) };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -186,7 +213,7 @@ export async function updateEvent(
 }
 
 export async function deleteEvent(
-  id: number,
+  id: number | string,
   organizerId: number | string,
 ): Promise<DeleteEventResult> {
   const client = await pool.connect();

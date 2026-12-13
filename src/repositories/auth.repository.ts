@@ -1,6 +1,7 @@
 import { pool } from "../config/database.js";
 import { AppError } from "../errors/app-error.js";
 import type { UserRole } from "../types/index.js";
+import { serializeId } from "../utils/ids.js";
 
 interface NewUser {
   name: string;
@@ -39,10 +40,9 @@ export async function findUserByEmail(email: string): Promise<LoginUser | undefi
     return undefined;
   }
 
-  const numericId = Number(user.id);
   return {
     ...user,
-    id: Number.isSafeInteger(numericId) ? numericId : user.id,
+    id: serializeId(user.id),
   };
 }
 
@@ -56,10 +56,9 @@ export async function createUser(user: NewUser): Promise<CreatedUser> {
     );
 
     const createdUser = result.rows[0]!;
-    const numericId = Number(createdUser.id);
     return {
       ...createdUser,
-      id: Number.isSafeInteger(numericId) ? numericId : createdUser.id,
+      id: serializeId(createdUser.id),
     };
   } catch (error) {
     if (

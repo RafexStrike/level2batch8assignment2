@@ -169,6 +169,7 @@ signup() {
   ' "$RESPONSE_FILE" 2>/dev/null)" || identity_result="missing response fields"
   require_status "$label" 201
   require_json "$name signup returns expected identity ($identity_result)" --arg email "$email" --arg role "$role" '.success == true and .data.email == $email and .data.role == $role'
+  require_json "$name signup returns a numeric ID" '.success == true and (.data.id | type == "number")'
   require_json "$name signup has no password field" '.success == true and (.data | has("password") | not)'
   require_json "$name signup does not echo the password" --arg password "$TEST_PASSWORD" '([.. | strings] | index($password) == null)'
 }
@@ -180,7 +181,7 @@ login() {
   body="$(jq -cn --arg email "$email" --arg password "$TEST_PASSWORD" '{email:$email,password:$password}')"
   request POST /auth/login '' "$body"
   require_status "$label" 200
-  require_json "$label returns identity without password" --arg email "$email" '.success == true and (.data.token | type == "string" and length > 0) and .data.user.email == $email and (.data.user | has("password") | not)'
+  require_json "$label returns identity without password" --arg email "$email" '.success == true and (.data.token | type == "string" and length > 0) and .data.user.email == $email and (.data.user.id | type == "number") and (.data.user | has("password") | not)'
   require_json "$label does not echo the password" --arg password "$TEST_PASSWORD" '([.. | strings] | index($password) == null)'
   LOGIN_TOKEN="$(jq -er '.data.token' "$RESPONSE_FILE" 2>/dev/null)" || {
     fail "$label response does not contain a token"
@@ -206,6 +207,9 @@ body="$(jq -cn --arg email "$ATTENDEE_ONE_EMAIL" --arg password 'definitely-wron
 request POST /auth/login '' "$body"
 require_status 'Invalid credentials rejected' 401
 require_json 'Invalid credentials use the API error format' '.success == false and (.message | type == "string") and (has("errors") | not)'
+request POST /auth/login '' '{}'
+require_status 'Login rejects missing required fields' 400
+require_json 'Login missing-fields validation uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "email") and any(.errors[]; .field == "password")'
 request POST /auth/signup '' '{"email":"missing-name@example.test","password":"unused"}'
 require_status 'Signup validation rejects missing required fields' 400
 require_json 'Signup validation uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "name")'
@@ -230,6 +234,7 @@ event_body="$(jq -cn --arg title "$EVENT_TITLE" --arg date "$EVENT_DATE" \
 request POST /events "$ORGANIZER_TOKEN" "$event_body"
 require_status 'Organizer event creation' 201
 require_json 'New event starts with all seats available' '.success == true and .data.total_seats == 8 and .data.available_seats == 8'
+require_json 'Created event IDs are JSON numbers' '.success == true and (.data.id | type == "number") and (.data.organizer_id | type == "number")'
 EVENT_ID="$(jq -er '.data.id | tostring' "$RESPONSE_FILE" 2>/dev/null)" || {
   fail 'Event creation response contains an ID'
   exit 1
@@ -244,7 +249,7 @@ require_status 'Generated nonexistent event ID returns 404' 404
 
 request GET /events
 require_status 'List events' 200
-require_json 'Event appears in event list' --arg event_id "$EVENT_ID" '.success == true and any(.data[]; (.id | tostring) == $event_id)'
+require_json 'Event appears in event list with numeric IDs' --arg event_id "$EVENT_ID" '.success == true and any(.data[]; (.id | tostring) == $event_id and (.id | type == "number") and (.organizer_id | type == "number"))'
 
 request GET "/events?search=$EVENT_TITLE"
 require_status 'Search events' 200
@@ -252,10 +257,11 @@ require_json 'Search finds the created event' --arg title "$EVENT_TITLE" '.succe
 
 request GET "/events/$EVENT_ID"
 require_status 'Retrieve event by ID' 200
-require_json 'Event includes nested organizer details' --arg email "$ORGANIZER_EMAIL" '.success == true and .data.organizer.email == $email and (.data.organizer | has("id") and has("name"))'
+require_json 'Event and nested organizer IDs are JSON numbers' --arg email "$ORGANIZER_EMAIL" '.success == true and (.data.id | type == "number") and (.data.organizer_id | type == "number") and .data.organizer.email == $email and (.data.organizer.id | type == "number") and (.data.organizer | has("name"))'
 
 request GET /events/not-a-number
 require_status 'Invalid event ID rejected' 400
+require_json 'Invalid event ID uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "id")'
 
 update_body="$(jq -cn --arg title "${EVENT_TITLE}-Updated" '{title:$title,description:"Updated smoke-test event",price:25}')"
 request PATCH "/events/$EVENT_ID" "$ORGANIZER_TOKEN" "$update_body"
@@ -269,6 +275,8 @@ request DELETE "/events/$EVENT_ID" "$OTHER_ORGANIZER_TOKEN"
 require_status 'Other organizer cannot delete event' 403
 request PATCH "/events/$EVENT_ID" "$ATTENDEE_ONE_TOKEN" '{"title":"Attendee edit"}'
 require_status 'Attendee cannot update existing event' 403
+request DELETE "/events/$EVENT_ID" "$ATTENDEE_ONE_TOKEN"
+require_status 'Attendee cannot delete existing event' 403
 request PATCH "/events/$MISSING_EVENT_ID" "$ATTENDEE_ONE_TOKEN" '{"title":"Missing attendee edit"}'
 require_status 'Attendee cannot update nonexistent event' 404
 request DELETE "/events/$MISSING_EVENT_ID" "$ATTENDEE_ONE_TOKEN"
@@ -288,6 +296,7 @@ booking_body="$(jq -cn --arg event_id "$EVENT_ID" '{event_id:($event_id|tonumber
 request POST /bookings "$ATTENDEE_ONE_TOKEN" "$booking_body"
 require_status 'Attendee books multiple tickets' 201
 require_json 'Booking is confirmed with calculated total' '.success == true and .data.status == "confirmed" and .data.tickets_booked == 2 and .data.total_price == "50.00"'
+require_json 'Booking IDs are JSON numbers' '.success == true and (.data.id | type == "number") and (.data.event_id | type == "number") and (.data.attendee_id | type == "number")'
 BOOKING_ONE_ID="$(jq -er '.data.id | tostring' "$RESPONSE_FILE" 2>/dev/null)" || exit 1
 
 booking_two_body="$(jq -cn --arg event_id "$EVENT_ID" '{event_id:($event_id|tonumber),tickets_booked:1}')"
@@ -302,7 +311,7 @@ require_json 'Available seats decrease after bookings' '.data.available_seats ==
 
 request GET /bookings "$ATTENDEE_ONE_TOKEN"
 require_status 'Retrieve attendee booking history' 200
-require_json 'History contains only attendee one booking' --arg booking_id "$BOOKING_ONE_ID" '.success == true and (.data | length == 1) and ((.data[0].id | tostring) == $booking_id)'
+require_json 'History contains numeric booking and nested event IDs' --arg booking_id "$BOOKING_ONE_ID" '.success == true and (.data | length == 1) and ((.data[0].id | tostring) == $booking_id) and (.data[0].id | type == "number") and (.data[0].event.id | type == "number")'
 request GET /bookings "$ATTENDEE_TWO_TOKEN"
 require_status 'Retrieve second attendee booking history' 200
 require_json 'Other attendee cannot see first attendee booking' --arg booking_id "$BOOKING_ONE_ID" '.success == true and all(.data[]; (.id | tostring) != $booking_id)'
@@ -325,8 +334,10 @@ require_status 'Booking rejects missing ticket quantity' 400
 require_json 'Missing ticket quantity uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "tickets_booked")'
 request POST /bookings "$ATTENDEE_ONE_TOKEN" '{"event_id":0,"tickets_booked":1}'
 require_status 'Booking rejects invalid event ID' 400
+require_json 'Invalid booking event_id uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "event_id")'
 request PATCH /bookings/not-a-number/cancel "$ATTENDEE_ONE_TOKEN"
 require_status 'Cancellation rejects invalid booking ID' 400
+require_json 'Invalid booking cancellation ID uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "id")'
 
 request PATCH "/events/$EVENT_ID" "$ORGANIZER_TOKEN" '{"total_seats":2}'
 require_status 'Event cannot shrink below confirmed tickets sold' 400
@@ -338,6 +349,7 @@ require_status 'Another attendee cannot cancel booking' 403
 request PATCH "/bookings/$BOOKING_ONE_ID/cancel" "$ATTENDEE_ONE_TOKEN"
 require_status 'Attendee cancels own booking' 200
 require_json 'Cancelled booking status is updated' '.success == true and .data.status == "cancelled"'
+require_json 'Cancelled booking IDs are JSON numbers' '.success == true and (.data.id | type == "number") and (.data.event_id | type == "number") and (.data.attendee_id | type == "number")'
 request GET "/events/$EVENT_ID"
 require_status 'Retrieve event after cancellation' 200
 require_json 'Cancellation restores available seats' '.data.available_seats == 7'
