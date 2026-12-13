@@ -32,52 +32,59 @@ interface LoginResult {
 
 function parseSignupInput(body: unknown): SignupInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new AppError("Request body must be an object", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Must be an object" }]);
   }
 
   const input = body as Record<string, unknown>;
   const allowedFields = new Set(["name", "email", "password", "role"]);
   if (Object.keys(input).some((key) => !allowedFields.has(key))) {
-    throw new AppError("Request body contains unsupported fields", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Contains unsupported fields" }]);
   }
 
   const name = typeof input.name === "string" ? input.name.trim() : "";
   const email = typeof input.email === "string" ? input.email.trim() : "";
   const password = typeof input.password === "string" ? input.password : "";
   const role = input.role === undefined ? "attendee" : input.role;
+  const errors: Array<{ field: string; message: string }> = [];
 
-  if (!name || !email || !password) {
-    throw new AppError("Name, email, and password are required", 400);
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new AppError("Email must be valid", 400);
+  if (!name) errors.push({ field: "name", message: "Must be a non-empty string" });
+  if (!email) errors.push({ field: "email", message: "Must be a non-empty string" });
+  if (!password) errors.push({ field: "password", message: "Must be a non-empty string" });
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.push({ field: "email", message: "Must be a valid email address" });
   }
   if (role !== "attendee" && role !== "organizer") {
-    throw new AppError("Role must be attendee or organizer", 400);
+    errors.push({ field: "role", message: "Must be attendee or organizer" });
+  }
+  if (errors.length > 0) {
+    throw new AppError("Validation Error", 400, errors);
   }
 
-  return { name, email, password, role };
+  return { name, email, password, role: role as UserRole };
 }
 
 function parseLoginInput(body: unknown): LoginInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new AppError("Request body must be an object", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Must be an object" }]);
   }
 
   const input = body as Record<string, unknown>;
   const allowedFields = new Set(["email", "password"]);
   if (Object.keys(input).some((key) => !allowedFields.has(key))) {
-    throw new AppError("Request body contains unsupported fields", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Contains unsupported fields" }]);
   }
 
   const email = typeof input.email === "string" ? input.email.trim() : "";
   const password = typeof input.password === "string" ? input.password : "";
+  const errors: Array<{ field: string; message: string }> = [];
 
-  if (!email || !password) {
-    throw new AppError("Email and password are required", 400);
+  if (!email) errors.push({ field: "email", message: "Must be a non-empty string" });
+  if (!password) errors.push({ field: "password", message: "Must be a non-empty string" });
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    errors.push({ field: "email", message: "Must be a valid email address" });
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new AppError("Email must be valid", 400);
+  if (errors.length > 0) {
+    throw new AppError("Validation Error", 400, errors);
   }
 
   return { email, password };

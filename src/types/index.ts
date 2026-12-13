@@ -8,4 +8,5 @@ export interface AuthenticatedUser {
 export interface ErrorResponse {
   success: false;
   message: string;
+  errors?: Array<{ field: string; message: string }>;
 }

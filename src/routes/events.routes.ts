@@ -7,5 +7,5 @@ export const eventsRouter = Router();
 eventsRouter.post("/", authenticate, authorizeRoles("organizer"), createEvent);
 eventsRouter.get("/", listEvents);
 eventsRouter.get("/:id", getEvent);
-eventsRouter.patch("/:id", authenticate, authorizeRoles("organizer"), updateEvent);
-eventsRouter.delete("/:id", authenticate, authorizeRoles("organizer"), deleteEvent);
+eventsRouter.patch("/:id", authenticate, updateEvent);
+eventsRouter.delete("/:id", authenticate, deleteEvent);

@@ -44,7 +44,7 @@ export const updateEvent: RequestHandler = async (request, response) => {
     throw new AppError("Authentication required", 401);
   }
 
-  const event = await updateEventService(request.params.id, request.body, request.user.id);
+  const event = await updateEventService(request.params.id, request.body, request.user.id, request.user.role);
   response.status(200).json({
     success: true,
     message: "Event updated successfully",
@@ -57,7 +57,7 @@ export const deleteEvent: RequestHandler = async (request, response) => {
     throw new AppError("Authentication required", 401);
   }
 
-  await deleteEventService(request.params.id, request.user.id);
+  await deleteEventService(request.params.id, request.user.id, request.user.role);
   response.status(200).json({
     success: true,
     message: "Event deleted successfully",

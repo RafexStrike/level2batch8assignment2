@@ -205,17 +205,25 @@ ATTENDEE_TWO_TOKEN="$LOGIN_TOKEN"
 body="$(jq -cn --arg email "$ATTENDEE_ONE_EMAIL" --arg password 'definitely-wrong' '{email:$email,password:$password}')"
 request POST /auth/login '' "$body"
 require_status 'Invalid credentials rejected' 401
-require_json 'Invalid credentials use the API error format' '.success == false and (.message | type == "string")'
-
+require_json 'Invalid credentials use the API error format' '.success == false and (.message | type == "string") and (has("errors") | not)'
 request POST /auth/signup '' '{"email":"missing-name@example.test","password":"unused"}'
 require_status 'Signup validation rejects missing required fields' 400
+require_json 'Signup validation uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "name")'
 request POST /auth/signup '' '{"name":"Invalid Role","email":"invalid-role@example.test","password":"unused","role":"admin"}'
 require_status 'Signup validation rejects unsupported roles' 400
+require_json 'Signup role validation uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "role")'
+request POST /auth/login '' '{invalid'
+require_status 'Malformed JSON returns validation error' 400
+require_json 'Malformed JSON uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "body")'
 
 request GET /bookings
 require_status 'Protected request rejects missing authentication' 401
 request GET /bookings 'invalid.invalid.invalid'
 require_status 'Protected request rejects invalid JWT' 401
+
+request POST /events "$ORGANIZER_TOKEN" '{"title":"","description":"","category":"","date":"invalid","location":"","total_seats":0,"price":-1}'
+require_status 'Event creation rejects invalid fields' 400
+require_json 'Event creation validation uses field-level errors' '.success == false and .message == "Validation Error" and (.errors | type == "array") and any(.errors[]; .field == "title") and any(.errors[]; .field == "total_seats") and any(.errors[]; .field == "price")'
 
 event_body="$(jq -cn --arg title "$EVENT_TITLE" --arg date "$EVENT_DATE" \
   '{title:$title,description:"Automated API integration smoke test",category:"Testing",date:$date,location:"EventHive Test Venue",total_seats:8,price:19.5}')"
@@ -257,16 +265,24 @@ EVENT_TITLE="${EVENT_TITLE}-Updated"
 
 request PATCH "/events/$EVENT_ID" "$OTHER_ORGANIZER_TOKEN" '{"title":"Unauthorized edit"}'
 require_status 'Other organizer cannot update event' 403
+request DELETE "/events/$EVENT_ID" "$OTHER_ORGANIZER_TOKEN"
+require_status 'Other organizer cannot delete event' 403
 request PATCH "/events/$EVENT_ID" "$ATTENDEE_ONE_TOKEN" '{"title":"Attendee edit"}'
-require_status 'Attendee cannot update event' 403
-request POST /events "$ATTENDEE_ONE_TOKEN" "$event_body"
-require_status 'Attendee cannot create event' 403
-request DELETE "/events/$EVENT_ID" "$ATTENDEE_ONE_TOKEN"
-require_status 'Attendee cannot delete event' 403
+require_status 'Attendee cannot update existing event' 403
+request PATCH "/events/$MISSING_EVENT_ID" "$ATTENDEE_ONE_TOKEN" '{"title":"Missing attendee edit"}'
+require_status 'Attendee cannot update nonexistent event' 404
+request DELETE "/events/$MISSING_EVENT_ID" "$ATTENDEE_ONE_TOKEN"
+require_status 'Attendee cannot delete nonexistent event' 404
+request PATCH "/events/$MISSING_EVENT_ID" "$ORGANIZER_TOKEN" '{"title":"Missing organizer edit"}'
+require_status 'Organizer cannot update nonexistent event' 404
+request DELETE "/events/$MISSING_EVENT_ID" "$ORGANIZER_TOKEN"
+require_status 'Organizer cannot delete nonexistent event' 404
 request PATCH "/events/$EVENT_ID" "$ORGANIZER_TOKEN" '{}'
 require_status 'Event update rejects an empty body' 400
+require_json 'Event update validation uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "body")'
 request PATCH "/events/$EVENT_ID" "$ORGANIZER_TOKEN" '{"price":-1}'
 require_status 'Event update rejects invalid price' 400
+require_json 'Event price validation uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "price")'
 
 booking_body="$(jq -cn --arg event_id "$EVENT_ID" '{event_id:($event_id|tonumber),tickets_booked:2}')"
 request POST /bookings "$ATTENDEE_ONE_TOKEN" "$booking_body"
@@ -296,14 +312,17 @@ require_status 'Organizer cannot book own event' 403
 insufficient_body="$(jq -cn --arg event_id "$EVENT_ID" '{event_id:($event_id|tonumber),tickets_booked:6}')"
 request POST /bookings "$ATTENDEE_ONE_TOKEN" "$insufficient_body"
 require_status 'Booking rejects insufficient available seats' 400
+require_json 'Insufficient seats is a business-rule error without validation details' '.success == false and (has("errors") | not)'
 missing_event_body="$(jq -cn --arg event_id "$MISSING_EVENT_ID" '{event_id:$event_id,tickets_booked:1}')"
 request POST /bookings "$ATTENDEE_ONE_TOKEN" "$missing_event_body"
 require_status 'Booking rejects nonexistent event' 404
 invalid_quantity_body="$(jq -cn --arg event_id "$EVENT_ID" '{event_id:($event_id|tonumber),tickets_booked:0}')"
 request POST /bookings "$ATTENDEE_ONE_TOKEN" "$invalid_quantity_body"
 require_status 'Booking rejects invalid ticket quantity' 400
+require_json 'Ticket quantity validation uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "tickets_booked")'
 request POST /bookings "$ATTENDEE_ONE_TOKEN" "$(jq -cn --arg event_id "$EVENT_ID" '{event_id:($event_id|tonumber)}')"
 require_status 'Booking rejects missing ticket quantity' 400
+require_json 'Missing ticket quantity uses field-level errors' '.success == false and .message == "Validation Error" and any(.errors[]; .field == "tickets_booked")'
 request POST /bookings "$ATTENDEE_ONE_TOKEN" '{"event_id":0,"tickets_booked":1}'
 require_status 'Booking rejects invalid event ID' 400
 request PATCH /bookings/not-a-number/cancel "$ATTENDEE_ONE_TOKEN"

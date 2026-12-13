@@ -30,12 +30,12 @@ function isValidPrice(value: unknown): value is number {
 
 function parseEventId(idValue: unknown): number {
   if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
-    throw new AppError("Event ID must be a positive integer", 400);
+    throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
   }
 
   const id = Number(idValue);
   if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new AppError("Event ID must be a positive integer", 400);
+    throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
   }
 
   return id;
@@ -43,7 +43,7 @@ function parseEventId(idValue: unknown): number {
 
 function parseNewEvent(body: unknown): NewEventInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new AppError("Request body must be an object", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Must be an object" }]);
   }
 
   const input = body as Record<string, unknown>;
@@ -57,45 +57,63 @@ function parseNewEvent(body: unknown): NewEventInput {
     "price",
   ]);
   if (Object.keys(input).some((key) => !allowedFields.has(key))) {
-    throw new AppError("Request body contains unsupported fields", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Contains unsupported fields" }]);
   }
 
+  const errors: Array<{ field: string; message: string }> = [];
   const textFields = ["title", "description", "category", "location"] as const;
+  const textValues: Record<(typeof textFields)[number], string> = {
+    title: "",
+    description: "",
+    category: "",
+    location: "",
+  };
+
   for (const field of textFields) {
-    if (typeof input[field] !== "string" || input[field].trim() === "") {
-      throw new AppError(`${field} must be a non-empty string`, 400);
+    const value = input[field];
+    if (typeof value !== "string" || value.trim() === "") {
+      errors.push({ field, message: "Must be a non-empty string" });
+    } else {
+      textValues[field] = value.trim();
     }
   }
 
+  let date: Date | undefined;
   if (typeof input.date !== "string" || input.date.trim() === "") {
-    throw new AppError("date must be a valid date", 400);
-  }
-  const date = new Date(input.date);
-  if (Number.isNaN(date.getTime())) {
-    throw new AppError("date must be a valid date", 400);
+    errors.push({ field: "date", message: "Must be a valid date" });
+  } else {
+    const parsedDate = new Date(input.date);
+    if (Number.isNaN(parsedDate.getTime())) {
+      errors.push({ field: "date", message: "Must be a valid date" });
+    } else {
+      date = parsedDate;
+    }
   }
 
   if (!Number.isSafeInteger(input.total_seats) || (input.total_seats as number) <= 0 || (input.total_seats as number) > MAX_EVENT_SEATS) {
-    throw new AppError("total_seats must be a positive integer", 400);
+    errors.push({ field: "total_seats", message: "Must be a positive integer" });
   }
   if (!isValidPrice(input.price)) {
-    throw new AppError("price must be a non-negative number no greater than 99999999.99", 400);
+    errors.push({ field: "price", message: "Must be a non-negative number no greater than 99999999.99" });
+  }
+  if (errors.length > 0) {
+    throw new AppError("Validation Error", 400, errors);
   }
 
   return {
-    title: (input.title as string).trim(),
-    description: (input.description as string).trim(),
-    category: (input.category as string).trim(),
-    date,
-    location: (input.location as string).trim(),
+    title: textValues.title,
+    description: textValues.description,
+    category: textValues.category,
+    date: date!,
+    location: textValues.location,
     total_seats: input.total_seats as number,
-    price: input.price,
+    price: input.price as number,
   };
 }
 
 function parseEventUpdate(body: unknown): EventUpdateInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new AppError("Request body must be an object", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Must be an object" }]);
   }
 
   const input = body as Record<string, unknown>;
@@ -110,50 +128,60 @@ function parseEventUpdate(body: unknown): EventUpdateInput {
   ]);
   const fields = Object.keys(input);
   if (fields.some((field) => !allowedFields.has(field))) {
-    throw new AppError("Request body contains unsupported fields", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Contains unsupported fields" }]);
   }
   if (fields.length === 0) {
-    throw new AppError("Request body must contain at least one update field", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Must contain at least one update field" }]);
   }
 
+  const errors: Array<{ field: string; message: string }> = [];
   const update: EventUpdateInput = {};
   const textFields = ["title", "description", "category", "location"] as const;
   for (const field of textFields) {
     if (Object.hasOwn(input, field)) {
       const value = input[field];
       if (typeof value !== "string" || value.trim() === "") {
-        throw new AppError(`${field} must be a non-empty string`, 400);
+        errors.push({ field, message: "Must be a non-empty string" });
+      } else {
+        update[field] = value.trim();
       }
-      update[field] = value.trim();
     }
   }
 
   if (Object.hasOwn(input, "date")) {
     const value = input.date;
     if (typeof value !== "string" || value.trim() === "") {
-      throw new AppError("date must be a valid date", 400);
+      errors.push({ field: "date", message: "Must be a valid date" });
+    } else {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) {
+        errors.push({ field: "date", message: "Must be a valid date" });
+      } else {
+        update.date = date;
+      }
     }
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      throw new AppError("date must be a valid date", 400);
-    }
-    update.date = date;
   }
 
   if (Object.hasOwn(input, "total_seats")) {
     const value = input.total_seats;
     if (!Number.isSafeInteger(value) || (value as number) <= 0 || (value as number) > MAX_EVENT_SEATS) {
-      throw new AppError("total_seats must be a positive integer", 400);
+      errors.push({ field: "total_seats", message: "Must be a positive integer" });
+    } else {
+      update.total_seats = value as number;
     }
-    update.total_seats = value as number;
   }
 
   if (Object.hasOwn(input, "price")) {
     const value = input.price;
     if (!isValidPrice(value)) {
-      throw new AppError("price must be a non-negative number no greater than 99999999.99", 400);
+      errors.push({ field: "price", message: "Must be a non-negative number no greater than 99999999.99" });
+    } else {
+      update.price = value;
     }
-    update.price = value;
+  }
+
+  if (errors.length > 0) {
+    throw new AppError("Validation Error", 400, errors);
   }
 
   return update;
@@ -169,7 +197,7 @@ export async function listEvents(searchValue: unknown): Promise<EventRecord[]> {
     return fetchEvents();
   }
   if (typeof searchValue !== "string") {
-    throw new AppError("search must be a string", 400);
+    throw new AppError("Validation Error", 400, [{ field: "search", message: "Must be a string" }]);
   }
 
   return fetchEvents(searchValue);
@@ -189,8 +217,17 @@ export async function updateEvent(
   idValue: unknown,
   body: unknown,
   organizerId: number | string,
+  role: "attendee" | "organizer",
 ): Promise<EventRecord> {
   const id = parseEventId(idValue);
+  const event = await fetchEventById(id);
+  if (!event) {
+    throw new AppError("Event not found", 404);
+  }
+  if (role !== "organizer" || String(event.organizer_id) !== String(organizerId)) {
+    throw new AppError("You do not own this event", 403);
+  }
+
   const updates = parseEventUpdate(body);
   const result = await persistEventUpdate(id, organizerId, updates);
 
@@ -214,8 +251,17 @@ export async function updateEvent(
 export async function deleteEvent(
   idValue: unknown,
   organizerId: number | string,
+  role: "attendee" | "organizer",
 ): Promise<void> {
   const id = parseEventId(idValue);
+  const event = await fetchEventById(id);
+  if (!event) {
+    throw new AppError("Event not found", 404);
+  }
+  if (role !== "organizer" || String(event.organizer_id) !== String(organizerId)) {
+    throw new AppError("You do not own this event", 403);
+  }
+
   const result = await removeEvent(id, organizerId);
 
   if (result.status === "not_found") {

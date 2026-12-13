@@ -17,13 +17,13 @@ const MAX_POSTGRES_BIGINT = "9223372036854775807";
 
 function parseBookingInput(body: unknown): BookingInput {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    throw new AppError("Request body must be an object", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Must be an object" }]);
   }
 
   const input = body as Record<string, unknown>;
   const allowedFields = new Set(["event_id", "tickets_booked"]);
   if (Object.keys(input).some((field) => !allowedFields.has(field))) {
-    throw new AppError("Request body contains unsupported fields", 400);
+    throw new AppError("Validation Error", 400, [{ field: "body", message: "Contains unsupported fields" }]);
   }
 
   const eventId = input.event_id;
@@ -33,8 +33,10 @@ function parseBookingInput(body: unknown): BookingInput {
     /^[1-9]\d*$/.test(eventId) &&
     (eventId.length < MAX_POSTGRES_BIGINT.length ||
       (eventId.length === MAX_POSTGRES_BIGINT.length && eventId <= MAX_POSTGRES_BIGINT));
+  const errors: Array<{ field: string; message: string }> = [];
+
   if (!Object.hasOwn(input, "event_id") || (!validNumericId && !validStringId)) {
-    throw new AppError("event_id must be a positive integer", 400);
+    errors.push({ field: "event_id", message: "Must be a positive integer" });
   }
   if (
     !Object.hasOwn(input, "tickets_booked") ||
@@ -42,7 +44,10 @@ function parseBookingInput(body: unknown): BookingInput {
     (input.tickets_booked as number) <= 0 ||
     (input.tickets_booked as number) > 2_147_483_647
   ) {
-    throw new AppError("tickets_booked must be a positive 32-bit integer", 400);
+    errors.push({ field: "tickets_booked", message: "Must be at least 1" });
+  }
+  if (errors.length > 0) {
+    throw new AppError("Validation Error", 400, errors);
   }
 
   return {
@@ -78,12 +83,12 @@ export async function getUserBookings(attendeeId: number | string): Promise<User
 
 function parseBookingId(idValue: unknown): number {
   if (typeof idValue !== "string" || !/^\d+$/.test(idValue)) {
-    throw new AppError("Booking ID must be a positive integer", 400);
+    throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
   }
 
   const id = Number(idValue);
   if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new AppError("Booking ID must be a positive integer", 400);
+    throw new AppError("Validation Error", 400, [{ field: "id", message: "Must be a positive integer" }]);
   }
 
   return id;
