@@ -1,9 +1,9 @@
 import express from "express";
 import { AppError } from "./errors/app-error.js";
-import { errorMiddleware } from "./middlewares/error.middleware.js";
-import { authRouter } from "./routes/auth.routes.js";
-import { bookingsRouter } from "./routes/bookings.routes.js";
-import { eventsRouter } from "./routes/events.routes.js";
+import { errorMiddleware } from "./middleware/error.middleware.js";
+import { authRouter } from "./modules/auth/auth.routes.js";
+import { bookingsRouter } from "./modules/booking/booking.routes.js";
+import { eventsRouter } from "./modules/event/event.routes.js";
 
 const app = express();
 

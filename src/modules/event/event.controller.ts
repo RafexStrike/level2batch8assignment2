@@ -1,12 +1,12 @@
 import type { RequestHandler } from "express";
-import { AppError } from "../errors/app-error.js";
+import { AppError } from "../../errors/app-error.js";
 import {
   createEvent as createEventService,
   deleteEvent as deleteEventService,
   getEvent as getEventService,
   listEvents as listEventsService,
   updateEvent as updateEventService,
-} from "../services/events.service.js";
+} from "./event.service.js";
 
 export const createEvent: RequestHandler = async (request, response) => {
   if (!request.user) {

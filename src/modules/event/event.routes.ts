@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { createEvent, deleteEvent, getEvent, listEvents, updateEvent } from "../controllers/events.controller.js";
-import { authenticate, authorizeRoles } from "../middlewares/auth.middleware.js";
+import { createEvent, deleteEvent, getEvent, listEvents, updateEvent } from "./event.controller.js";
+import { authenticate, authorizeRoles } from "../../middleware/auth.middleware.js";
 
 export const eventsRouter = Router();
 

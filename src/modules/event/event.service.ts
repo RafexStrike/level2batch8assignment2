@@ -1,5 +1,5 @@
-import { AppError } from "../errors/app-error.js";
-import { parsePositiveBigintId } from "../utils/ids.js";
+import { AppError } from "../../errors/app-error.js";
+import { parsePositiveBigintId } from "../../utils/ids.js";
 import {
   createEvent as insertEvent,
   deleteEvent as removeEvent,
@@ -8,7 +8,7 @@ import {
   updateEvent as persistEventUpdate,
   type EventRecord,
   type EventWithOrganizer,
-} from "../repositories/events.repository.js";
+} from "./event.repository.js";
 
 interface NewEventInput {
   title: string;

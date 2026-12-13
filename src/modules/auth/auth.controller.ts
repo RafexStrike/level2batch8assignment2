@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { loginUser, registerUser } from "../services/auth.service.js";
+import { loginUser, registerUser } from "./auth.service.js";
 
 export const signup: RequestHandler = async (request, response) => {
   const user = await registerUser(request.body);

@@ -1,5 +1,5 @@
-import { AppError } from "../errors/app-error.js";
-import { parsePositiveBigintId } from "../utils/ids.js";
+import { AppError } from "../../errors/app-error.js";
+import { parsePositiveBigintId } from "../../utils/ids.js";
 import {
   cancelBooking as cancelBookingTransaction,
   createBooking as insertBooking,
@@ -7,7 +7,7 @@ import {
   type BookingRecord,
   type CancelledBookingRecord,
   type UserBookingRecord,
-} from "../repositories/bookings.repository.js";
+} from "./booking.repository.js";
 
 interface BookingInput {
   event_id: number | string;

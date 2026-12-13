@@ -1,12 +1,12 @@
 import bcrypt from "bcrypt";
-import { AppError } from "../errors/app-error.js";
-import { signAuthToken } from "../utils/jwt.js";
-import type { AuthenticatedUser, UserRole } from "../types/index.js";
+import { AppError } from "../../errors/app-error.js";
+import { signAuthToken } from "../../utils/jwt.js";
+import type { AuthenticatedUser, UserRole } from "../../types/index.js";
 import {
   createUser,
   findUserByEmail,
   type CreatedUser,
-} from "../repositories/auth.repository.js";
+} from "./auth.repository.js";
 
 interface SignupInput {
   name: string;

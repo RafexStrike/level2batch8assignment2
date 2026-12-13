@@ -1,10 +1,10 @@
 import type { RequestHandler } from "express";
-import { AppError } from "../errors/app-error.js";
+import { AppError } from "../../errors/app-error.js";
 import {
   cancelBooking as cancelBookingService,
   createBooking as createBookingService,
   getUserBookings as getUserBookingsService,
-} from "../services/bookings.service.js";
+} from "./booking.service.js";
 
 export const createBooking: RequestHandler = async (request, response) => {
   if (!request.user) {

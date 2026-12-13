@@ -1,7 +1,7 @@
-import { pool } from "../config/database.js";
-import { AppError } from "../errors/app-error.js";
-import type { UserRole } from "../types/index.js";
-import { serializeId } from "../utils/ids.js";
+import { pool } from "../../config/database.js";
+import { AppError } from "../../errors/app-error.js";
+import type { UserRole } from "../../types/index.js";
+import { serializeId } from "../../utils/ids.js";
 
 interface NewUser {
   name: string;

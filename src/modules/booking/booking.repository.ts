@@ -1,5 +1,5 @@
-import { pool } from "../config/database.js";
-import { serializeId } from "../utils/ids.js";
+import { pool } from "../../config/database.js";
+import { serializeId } from "../../utils/ids.js";
 
 export interface BookingRecord {
   id: number | string;
